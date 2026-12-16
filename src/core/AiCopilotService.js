@@ -1,4 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
+import { GoogleGenAI } from '@google/genai';
+import { config } from '../config/env.js';
 import { Order } from '../models/Order.js';
 import { Instrument, BrokerInstrumentConfig } from '../models/Instrument.js';
 import { TradingAccount } from '../models/TradingAccount.js';
@@ -357,7 +359,39 @@ export async function handleCopilotChat({
     }
   }
 
-  const reply = sections.join('\n\n');
+  const fallbackReply = sections.join('\n\n');
+  let reply = fallbackReply;
+  let modelUsed = 'traide-copilot-local';
+
+  const apiKey = config.aiApiKey || process.env.GEMINI_API_KEY || '';
+  if (apiKey) {
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+      const targetModel =
+        config.aiModel && config.aiModel !== 'traide-copilot-local'
+          ? config.aiModel
+          : 'gemini-2.5-flash';
+
+      const systemPrompt =
+        'You are the TrAIde.Online AI Trading Copilot. You operate strictly in READ-ONLY / DRAFT-ONLY mode over SIMULATED DEMO data. ' +
+        'NEVER claim to place, amend, or cancel trades, or modify balances/risk rules. ' +
+        'Always label prices/account data as SIMULATED/DEMO. ' +
+        'Use ONLY the verified tool context below to answer clearly and concisely in the same language as the user (English or Hindi/Hinglish).';
+
+      const response = await ai.models.generateContent({
+        model: targetModel,
+        contents: `${systemPrompt}\n\nVerified Read-Only Tool Context:\n${fallbackReply}\n\nUser Question: ${sanitizedUserText}`,
+      });
+
+      if (response?.text) {
+        reply = response.text.trim();
+        modelUsed = targetModel;
+      }
+    } catch (err) {
+      console.warn('[AiCopilotService] Gemini fallback to local safe engine:', err.message);
+    }
+  }
+
   conv.messages.push({
     role: 'assistant',
     content: reply,
@@ -371,6 +405,7 @@ export async function handleCopilotChat({
     reply,
     policyOutcome: 'ALLOWED',
     toolCalls,
+    modelUsed,
     dataLabel: 'SIMULATED / DEMO • READ-ONLY COPILOT',
   };
 }
