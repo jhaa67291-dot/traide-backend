@@ -370,7 +370,7 @@ export async function handleCopilotChat({
       const targetModel =
         config.aiModel && config.aiModel !== 'traide-copilot-local'
           ? config.aiModel
-          : 'gemini-2.5-flash';
+          : 'gemini-3.5-flash-lite';
 
       const systemPrompt =
         'You are the TrAIde.Online AI Trading Copilot. You operate strictly in READ-ONLY / DRAFT-ONLY mode over SIMULATED DEMO data. ' +
